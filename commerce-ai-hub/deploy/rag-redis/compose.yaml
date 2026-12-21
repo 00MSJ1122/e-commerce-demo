@@ -1,0 +1,16 @@
+name: commerce-agents-rag
+services:
+  redis:
+    image: redis:8.2.9-alpine
+    container_name: commerce-agents-rag-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:16379:6379"
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    volumes:
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+    mem_limit: 256m
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"

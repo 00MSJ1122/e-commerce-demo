@@ -1,0 +1,9 @@
+bind 0.0.0.0
+protected-mode yes
+port 6379
+save ""
+appendonly no
+maxmemory 128mb
+maxmemory-policy allkeys-lru
+user default off
+user rag on #{{PASSWORD_SHA256}} ~commerce:sandbox:* -@all +ping +getrange +set +get +del +eval

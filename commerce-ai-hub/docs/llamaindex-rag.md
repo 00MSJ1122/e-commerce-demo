@@ -98,14 +98,26 @@ flowchart TB
 
 ### 4.1 配置和隔离
 
-运行 `uv sync --locked`。在私有环境变量里配置下列值，重启 API。示例使用独立的本机 Redis 端口，实际端点以部署为准。`GET /health/capabilities` 中的 `companyKnowledge.retrievalCache` 表示开关状态，不代表 Redis 已连通。
+在 `commerce-ai-hub` 目录下操作。先配置私有 `.env`，确认业务已有可用的 HYBRID 索引，且 Docker Compose 可用。对本机 sandbox 环境，使用[初始化脚本](../deploy/rag-redis/setup_cache.py)和 [Compose 模板](../deploy/rag-redis/compose.yaml)部署专用实例。
+
+```bash
+uv sync --locked
+uv run python deploy/rag-redis/setup_cache.py init
+docker compose -f var/private/redis/compose.yaml up -d
+uv run python deploy/rag-redis/setup_cache.py check
+```
+
+- `init` 将检索模式设为 `HYBRID`，启用 Redis、检索缓存和软锁，保留现有的 `legacy` 或 `llama` 引擎。`shadow` 会绕过缓存，因此脚本会停止。需要切换到 LlamaIndex 时，先完成对应索引的构建和验证。
+- 首次初始化将默认地址替换为带认证的 `127.0.0.1:16379` 地址，生成独立密码和签名密钥，已有有效签名密钥会保留。脚本将凭据写入本机 `.env`，将 Compose 文件和使用密码摘要的 [Redis 配置](../deploy/rag-redis/redis.conf.template)写入 `var/private/redis/`。重复执行会复用匹配的凭据。发现自定义端点或文件冲突时停止，保留原配置。请勿提交私有文件。
+- 实例仅发布到本机回环地址，不占用宿主机的 6379 端口。账号 `rag` 仅可操作 `commerce:sandbox:*` 键。实例关闭持久化，使用 128 MiB 数据内存上限及 `allkeys-lru` 淘汰策略。
+- `check` 使用私有配置校验认证、越界访问拒绝、临时键读写和按令牌解锁。检查通过后重启 API 和使用该配置的工作进程。`GET /health/capabilities` 中的 `companyKnowledge.retrievalCache` 仅表示开关状态，连通性以实际探测为准。
+
+下列配置展示启用后的开关和默认 TTL。保留脚本生成的 `REDIS_URL` 和 `REDIS_CACHE_SIGNING_KEY`。
 
 ```dotenv
 KNOWLEDGE_RETRIEVAL_MODE=HYBRID
-KNOWLEDGE_COMPANY_ENGINE=llama
 REDIS_ENABLED=true
 RETRIEVAL_CACHE_ENABLED=true
-REDIS_URL=redis://127.0.0.1:16379/0
 REDIS_SOFT_LOCK_ENABLED=true
 CACHE_RETRIEVAL_TTL_SECONDS=300
 CACHE_EMBEDDING_TTL_SECONDS=86400
