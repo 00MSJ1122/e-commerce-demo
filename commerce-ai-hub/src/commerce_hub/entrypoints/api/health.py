@@ -27,6 +27,11 @@ def capabilities(c):
                 "policy": c.settings.knowledge_llama_policy,
                 "replenishment": c.settings.knowledge_llama_replenishment,
             },
+            "retrievalCache": {
+                "active": c.settings.company_cache_active,
+                "embedding": c.settings.company_cache_active and c.settings.cache_embedding_ttl_seconds > 0,
+                "softLock": c.settings.company_cache_active and c.settings.redis_soft_lock_enabled,
+            },
             "embeddingModel": c.settings.knowledge_embedding_model,
             "embeddingDimension": c.settings.knowledge_embedding_dimension,
             "indexStatus": "CHECK_DOCUMENTS_STATUS_CLI",

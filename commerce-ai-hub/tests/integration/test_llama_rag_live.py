@@ -91,6 +91,31 @@ def test_company_corpus_shadow_parity(seeded):
                         }
                     )
                 )
+                if os.environ.get("KNOWLEDGE_REDIS_TEST_URL"):
+                    from pydantic import SecretStr
+
+                    config = settings.model_copy(update={
+                        "knowledge_company_engine": "llama", "redis_enabled": True,
+                        "retrieval_cache_enabled": True, "redis_soft_lock_enabled": True,
+                        "redis_url": SecretStr(os.environ["KNOWLEDGE_REDIS_TEST_URL"]),
+                    })
+                    cached = HybridDocumentReader(reader, config, embedding, vectors)
+                    try:
+                        for row in rows:
+                            if row["id"] not in {"V24", "V26", "V28"}:
+                                continue
+                            start = time.monotonic()
+                            first = await cached.search(seeded.scope, row["query"], DOCUMENT_TYPES)
+                            split = time.monotonic()
+                            repeat = await cached.search(seeded.scope, row["query"], DOCUMENT_TYPES)
+                            end = time.monotonic()
+                            assert first.hits and first.hits == repeat.hits == row["hits"]
+                            assert first.diagnostics["cacheState"] == "MISS"
+                            assert repeat.diagnostics["cacheState"] == "HIT"
+                            assert repeat.diagnostics["embeddingCalls"] == 0
+                            print(row["id"], "miss/hit ms", round((split-start)*1000), round((end-split)*1000))
+                    finally:
+                        await cached.aclose()
             finally:
                 after = (await raw.post("/v2/vectordb/collections/list", json={})).json()["data"]
                 if name in after:

@@ -20,6 +20,7 @@ dependencies = [
     "rapidocr-onnxruntime>=1.4.4,<2",
     "pypdfium2>=5.15.2,<6",
     "llama-index-core>=0.14,<0.15",
+    "redis>=6.4,<7",
 ]
 [dependency-groups]
 dev = [

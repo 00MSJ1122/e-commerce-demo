@@ -258,6 +258,7 @@ dependencies = [
     { name = "pymysql", extra = ["rsa"] },
     { name = "pypdfium2" },
     { name = "rapidocr-onnxruntime" },
+    { name = "redis" },
     { name = "sqlalchemy" },
     { name = "typer" },
     { name = "tzdata" },
@@ -290,6 +291,7 @@ requires-dist = [
     { name = "pymysql", extras = ["rsa"], specifier = ">=1.1,<2" },
     { name = "pypdfium2", specifier = ">=5.15.2,<6" },
     { name = "rapidocr-onnxruntime", specifier = ">=1.4.4,<2" },
+    { name = "redis", specifier = ">=6.4,<7" },
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
     { name = "typer", specifier = ">=0.15,<1" },
     { name = "tzdata", specifier = ">=2026.6" },
@@ -1524,6 +1526,15 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ba/12/1e5497183bdbe782dbb91bad1d0d2297dba4d2831b2652657f7517bfc6df/rapidocr_onnxruntime-1.4.4-py3-none-any.whl", hash = "sha256:971d7d5f223a7a808662229df1ef69893809d8457d834e6373d3854bc1782cbf", size = 14915192, upload-time = "2025-01-17T01:48:25.104Z" },
+]
+
+[[package]]
+name = "redis"
+version = "6.4.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0d/d6/e8b92798a5bd67d659d51a18170e91c16ac3b59738d91894651ee255ed49/redis-6.4.0.tar.gz", hash = "sha256:b01bc7282b8444e28ec36b261df5375183bb47a07eb9c603f284e89cbc5ef010", size = 4647399, upload-time = "2025-08-07T08:10:11.441Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e8/02/89e2ed7e85db6c93dfa9e8f691c5087df4e3551ab39081a4d7c6d1f90e05/redis-6.4.0-py3-none-any.whl", hash = "sha256:f0544fa9604264e9464cdf4814e7d4830f74b165d52f2a330a760a88dd248b7f", size = 279847, upload-time = "2025-08-07T08:10:09.84Z" },
 ]
 
 [[package]]

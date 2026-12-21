@@ -35,6 +35,9 @@ def create_app(container=None):
         try:
             yield
         finally:
+            hybrid = c.assistant.documents.hybrid_reader
+            if hybrid is not None:
+                await hybrid.aclose()
             await refresh.close()
             if worker:
                 await worker.close()

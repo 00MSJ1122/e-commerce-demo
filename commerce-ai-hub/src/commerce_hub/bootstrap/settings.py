@@ -1,7 +1,7 @@
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from urllib.parse import urlsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -80,6 +80,19 @@ class Settings(BaseSettings):
     knowledge_llama_ingestion: bool = False
     knowledge_llama_policy: bool = False
     knowledge_llama_replenishment: bool = False
+    redis_enabled: bool = False
+    retrieval_cache_enabled: bool = False
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    redis_cache_signing_key: SecretStr = SecretStr("")
+    redis_namespace_version: int = Field(default=1, ge=1, le=9999)
+    redis_connect_timeout_ms: int = Field(default=100, ge=1, le=1000)
+    redis_command_timeout_ms: int = Field(default=200, ge=1, le=1000)
+    redis_max_connections: int = Field(default=20, ge=1, le=100)
+    redis_soft_lock_enabled: bool = False
+    redis_lock_ttl_ms: int = Field(default=30_000, ge=100, le=60_000)
+    cache_retrieval_ttl_seconds: int = Field(default=300, ge=1, le=3600)
+    cache_embedding_ttl_seconds: int = Field(default=86_400, ge=0, le=86_400)
+    cache_max_value_bytes: int = Field(default=262_144, ge=1024, le=262_144)
     knowledge_embedding_url: str = 'http://127.0.0.1:11434'
     knowledge_embedding_model: str = 'bge-m3:latest'
     knowledge_embedding_dimension: Literal[1024] = 1024
@@ -88,6 +101,33 @@ class Settings(BaseSettings):
     knowledge_milvus_token: SecretStr = SecretStr('')
     knowledge_dense_min_score: float = Field(default=0.55, ge=0, le=1)
     knowledge_bm25_min_terms: int = Field(default=2, ge=2, le=20)
+
+    @property
+    def company_cache_active(self):
+        return (self.redis_enabled and self.retrieval_cache_enabled
+                and self.knowledge_retrieval_mode == "HYBRID" and self.knowledge_company_engine != "shadow")
+
+    @field_validator("redis_url")
+    @classmethod
+    def validate_cache_endpoint(cls, value, info: ValidationInfo):
+        if not info.data.get("redis_enabled") or not info.data.get("retrieval_cache_enabled"):
+            return value
+        # URL query options could silently override timeouts, TLS or the pool size.
+        parsed = urlsplit(value.get_secret_value())
+        if (not parsed.hostname or parsed.query or parsed.fragment or parsed.port == 0
+                or (parsed.path not in {"", "/"} and not parsed.path[1:].isdecimal())
+                or (parsed.scheme != "rediss" and not (
+                    parsed.scheme == "redis" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+                ))):
+            raise ValueError("Redis requires a loopback redis:// or TLS rediss:// endpoint without options")
+        return value
+
+    @field_validator("redis_cache_signing_key")
+    @classmethod
+    def validate_cache_key(cls, value):
+        if value.get_secret_value() and len(value.get_secret_value()) < 32:
+            raise ValueError("Shared cache signing key must contain at least 32 characters")
+        return value
 
     @field_validator('knowledge_embedding_url', 'knowledge_milvus_url')
     @classmethod

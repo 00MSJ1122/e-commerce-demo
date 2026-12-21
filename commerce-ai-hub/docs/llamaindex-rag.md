@@ -66,7 +66,9 @@ flowchart TB
     D --> E{检索模式}
     E -->|LEXICAL| F[章节词法排序]
     E -->|HYBRID| G[授权块集与活动代检查]
-    G --> H[本地向量查询与来源核验]
+    G --> R1{可复用的 Redis 排名？}
+    R1 -->|是| L
+    R1 -->|否| H[获取查询向量并执行向量检索与来源核验]
     H -->|通过| I[阈值筛选与 BM25 排名融合]
     H -->|允许降级| J[BM25 词项重合过滤]
     H -->|来源不符| K[阻断]
@@ -90,7 +92,77 @@ flowchart TB
 - **A09**。保留政策族、市场、国家、品类、日期、替代关系和版本冲突检查。新检索器按原始词项规则排序，每份已选政策至少保留一个命中。证据不足时报告 `EVIDENCE_GAP`。订单评估预留一条订单事实位置，政策片段最多 7 条。回传项目原始片段及定位，规则引擎继续决定处置结果。
 - **A03**。仅从 `COMPANY-BUSINESS-POLICIES` 的正式业务版本精确查找 B04-2，排除建议稿、并行冲突版本、受限章节和合成资料。不存在唯一条款时注明限制。制度引用只进入分析证据，不进入数值指标的事实依据。撤权或来源变化时阻断旧证据回读。
 
-## 4. 测试与复现
+## 4. Redis 检索缓存
+
+缓存仅用于员工助手的公司库 `HYBRID` 路径。`legacy` 和 `llama` 可独立使用这套缓存，`shadow` 绕过缓存，确保实际比较两套排序结果。`LEXICAL`、A09 政策清单、A03 快照、订单和库存事实保持原有路径。每次新请求都经过授权和原有的生成预算、费用账本及引文校验。Redis 中不保存问题原文、文档正文、模型回答或业务决定。
+
+### 4.1 配置和隔离
+
+运行 `uv sync --locked`。在私有环境变量里配置下列值，重启 API。示例使用独立的本机 Redis 端口，实际端点以部署为准。`GET /health/capabilities` 中的 `companyKnowledge.retrievalCache` 表示开关状态，不代表 Redis 已连通。
+
+```dotenv
+KNOWLEDGE_RETRIEVAL_MODE=HYBRID
+KNOWLEDGE_COMPANY_ENGINE=llama
+REDIS_ENABLED=true
+RETRIEVAL_CACHE_ENABLED=true
+REDIS_URL=redis://127.0.0.1:16379/0
+REDIS_SOFT_LOCK_ENABLED=true
+CACHE_RETRIEVAL_TTL_SECONDS=300
+CACHE_EMBEDDING_TTL_SECONDS=86400
+```
+
+- 默认两个缓存开关及软锁均关闭。关闭 `RETRIEVAL_CACHE_ENABLED` 并重启即可回到原检索逻辑，无需重建向量索引或清空 Redis。设置 `CACHE_EMBEDDING_TTL_SECONDS=0` 仅关闭查询向量缓存，已有记录按原 TTL 自然过期。
+- 本机回环地址允许 `redis://`，远程仅接受 `rediss://`。连接 URL 不接受查询参数。使用专用实例，设置内存和淘汰策略，限制账号访问 `commerce:*` 下的业务键。缓存依赖 GETRANGE、SET，启用软锁还需允许 EVAL 和脚本内的 GET、DEL。凭据通过私有配置注入。
+- 多进程共享时通过密钥管理器提供相同的 `REDIS_CACHE_SIGNING_KEY`，使用至少 32 个字符的高熵随机密钥。留空时进程随机生成签名密钥，重启或跨进程通常会冷启动。密钥轮换或提高 `REDIS_NAMESPACE_VERSION` 会切换键空间，无需批量删除旧键。
+- 签名用于校验数据完整性，不能隐藏向量内容。查询向量属于敏感派生数据。不能保留向量的环境应关闭向量缓存。每个值最多 256 KiB，使用签名和严格类型的 JSON，不反序列化可执行对象。
+
+### 4.2 命中与失效流程
+
+```mermaid
+flowchart TB
+    A[当前授权与原文校验] --> B[核对活动索引、模型摘要与可见块集合]
+    B --> C{排名缓存命中且校验通过？}
+    C -->|是| D[重建有序块 ID 与分数]
+    C -->|否| E{查询向量可复用？}
+    E -->|是| F[使用已校验向量]
+    E -->|否| G[调用本地 Embedding]
+    F --> H[Milvus 检索与受限融合排序]
+    G --> H
+    H -->|成功| I[重新检查权限、块哈希与索引代次]
+    D --> I
+    I -->|不一致| J[中止并提示重新取证]
+    I -->|一致| K[只在正常非空回源时写入缓存]
+    K --> L[返回当前原文给回答服务]
+    H -->|可降级错误| M[原有 BM25 降级与复核，不写缓存]
+```
+
+| 投影 | 键的约束 | 命中后省去的操作 | 缺省有效期 |
+|---|---|---|---|
+| 排名 | 环境、租户摘要、服务端身份与店铺范围、授权周期、文档类型、当前可见块摘要、索引代次、模型摘要、检索参数、算法版本和问题摘要 | 查询向量化、Milvus 搜索及融合排序 | 300 秒，随机增加 0–30 秒 |
+| 查询向量 | 同一作用域、可见块集合、索引与模型版本、问题摘要。可跨排序阈值复用 | 仅查询向量化 | 86400 秒，随机增加 0–300 秒 |
+
+问题摘要使用实际嵌入输入的 HMAC，保留大小写和空格差异。检索结果只包含有序块标识、版本、分数、命中数及有效期。命中后仍会访问当前授权、原始资料和模型指纹。文档撤销、角色调整、索引换代或模型变化不等待 TTL。只有通过复核的非空混合结果可以写回。空命中、无可见内容、降级、失败或要求私密事实的请求均不写入。
+
+Redis 访问异常直接回源。默认连接超时 100 毫秒，命令上限 200 毫秒，最多 20 个连接。连续三次异常后跳过缓存 10 秒。软锁使用 `SET NX PX` 和带随机令牌校验的释放脚本，竞争方等待 80 毫秒后只重查一次，仍未命中则自行查询。它减少重复请求，不提供业务互斥保证。
+
+### 4.3 诊断与复现
+
+`POST /assistant/ask` 的公司库响应在 `facts.retrieval` 下返回 `cacheState` 和 `embeddingCacheState`。`HIT` 表示复用，`MISS` 表示未找到可信记录，`BYPASS` 表示未尝试或 Redis 不可用。`cacheStored` 和 `embeddingCacheStored` 在尝试写入时指明结果。`embeddingCalls` 表示本次实际调用次数。相同问题需用不同的幂等键验证，以排除整次请求重放。
+
+先按照下节配置隔离测试库。真实 Redis 测试使用单独的 `KNOWLEDGE_REDIS_TEST_URL`，不能指向业务实例。以下命令在本机新建一次性测试容器，实验完成后停止该容器。最后一项测试还需要已配置的 Ollama 与 Milvus。
+
+```powershell
+docker run --rm -d --name commerce-rag-test -p 127.0.0.1:16379:6379 redis:7.0
+$env:KNOWLEDGE_REDIS_TEST_URL = "redis://127.0.0.1:16379/0"
+uv run pytest -q tests/unit/test_retrieval_cache.py tests/integration/test_retrieval_cache.py
+$env:KNOWLEDGE_LIVE_TESTS = "1"
+uv run pytest -q -s tests/integration/test_llama_rag_live.py
+docker stop commerce-rag-test
+```
+
+一次本地对照中，V24 库存差异、V26 采购补货、V28 物流索赔的首次检索用时分别为 750、672、750 毫秒，再次命中用时分别为 406、422、359 毫秒。三次命中返回与原检索一致的证据，查询向量调用均为零。样本仅覆盖三道题，不含回答生成时间。
+
+## 5. 测试与复现
 
 先配置隔离测试库。`tests/conftest.py` 只允许本机 13309 端口的 `commerce_hub_agents` 数据库，测试会清理其中的表。不要把测试连接指向应用数据。以下 PowerShell 命令在 `commerce-ai-hub` 目录运行。
 
@@ -114,10 +186,12 @@ uv run pytest -q -s tests/integration/test_llama_rag_live.py
 
 **本地回归记录（2026-12-21）**　对四份资料的 82 个片段使用 BGE-M3、Milvus 和影子比对，运行 `company_knowledge_holdout_v2.json`。30 道正例全部在前五条命中目标文档与章节，10 道负例均为空结果。36 道进入排序的查询新旧结果一致，另外 4 道在前置检查被拦截。该轮检索 P95 为 844 毫秒，仅反映这次本机样例和缓存条件，不作为生产延迟承诺。测试未调用付费生成模型。
 
-## 5. 实现位置与后续实验
+## 6. 实现位置与后续实验
+
+- [Redis 缓存](../src/commerce_hub/modules/intelligence/retrieval/company/cache.py)　[缓存隔离与失效测试](../tests/integration/test_retrieval_cache.py)
 
 - [LlamaIndex 适配器](../src/commerce_hub/modules/intelligence/retrieval/llama/)　[混合读取器](../src/commerce_hub/modules/intelligence/retrieval/company/hybrid.py)　[索引构建器](../src/commerce_hub/modules/intelligence/retrieval/company/indexer.py)
 - [A09 政策筛选](../src/commerce_hub/modules/domain/scenarios/cx_knowledge/policy.py)　[A03 分析候选](../src/commerce_hub/modules/domain/scenarios/replenishment/handler.py)　[证据复验](../src/commerce_hub/modules/analysis/evidence/sink.py)
 - [本地对照测试](../tests/integration/test_llama_rag_live.py)　[权限与业务测试](../tests/integration/test_llama_rag.py)
 
-本次保留已审核的 Markdown 发布方式与 A09 的词项检索。PDF、Word、表格 Reader、独立政策向量库、双路并集、模型改写、重排及 Redis 检索缓存均属于独立实验，需要另行评测再启用。
+本次保留已审核的 Markdown 发布方式与 A09 的词项检索。PDF、Word、表格 Reader、独立政策向量库、双路并集、模型改写及重排均属于独立实验，需要另行评测再启用。
