@@ -1,0 +1,50 @@
+<div class="ls-head">
+  <div><h1>Listing 生成</h1><p>每份草稿对应一个 SKU 和一种目标语言，仅保存到工作空间。</p></div>
+  <span id="ls-mode"></span>
+</div>
+<div id="ls-notice" role="status" aria-live="polite"></div>
+<div class="ls-layout">
+  <aside class="ls-card">
+    <div class="ls-row"><h2>最近草稿</h2><button type="button" id="ls-new" hidden>新建</button></div>
+    <div id="ls-history"></div>
+  </aside>
+  <div class="ls-card">
+    <form id="ls-input" hidden>
+      <h2>商品与目标</h2>
+      <div class="ls-grid">
+        <label>店铺<select name="storeId" required></select></label>
+        <label>平台<input name="platform" required></label>
+        <label>站点<input name="site" placeholder="US" required></label>
+        <label>类目<input name="category" required></label>
+        <label>SPU<input name="spu" required></label>
+        <label>SKU<input name="sku" required></label>
+        <label>资料版本<input name="productVersion" required></label>
+        <label>资料语言<input name="sourceLanguage" placeholder="zh-CN" required></label>
+        <label>目标语言<input name="language" placeholder="en-US" required></label>
+      </div>
+      <h2>事实与授权</h2>
+      <p>每组填写一项本规格的资料。尺寸、材质请用 size、material，颜色等变体请选择“变体属性”。优先填写核准译文。模型模式可生成待审译文，回放模式需自行提供。</p>
+      <div id="ls-evidence"></div>
+      <button type="button" id="ls-add">＋ 添加资料</button>
+      <h2>适用规则</h2>
+      <div class="ls-grid">
+        <label>类目规则来源<input name="ruleSource"></label>
+        <label>规则版本<input name="ruleVersion"></label>
+        <label>禁用词（逗号分隔）<input name="forbidden"></label>
+        <label>品牌限制（逗号分隔）<input name="brand"></label>
+        <label>已确认的政策限制<input name="policies" placeholder="逗号分隔"></label>
+        <label>政策版本<input name="policyVersion"></label>
+      </div>
+      <label class="ls-inline"><input type="checkbox" name="brandChecked">已核对品牌限制，留空表示无限制</label>
+      <details><summary>字段规则与已有商品</summary>
+        <label>类目要求（JSON，按目标规则填写必填项、长度和枚举）<textarea name="limits" rows="4">{"required":[],"requiredAttributes":[],"maxLength":{},"enums":{}}</textarea></label>
+        <label>当前平台版本（新品留空）<input name="originalVersion"></label>
+        <label>已有内容（JSON）<textarea name="original" placeholder='{"title":"原商品标题"}'></textarea></label>
+      </details>
+      <label>客群与文案要求<textarea name="instructions" placeholder="可填写要优先突出的已授权卖点"></textarea></label>
+      <div class="ls-row"><button value="check">检查资料</button><button class="ls-primary" value="generate">生成草稿</button></div>
+      <div id="ls-preflight"></div>
+    </form>
+    <div id="ls-editor"></div>
+  </div>
+</div>

@@ -125,6 +125,14 @@ def create_app(container=None):
             return RedirectResponse("/login", status_code=303)
         return render_workspace("overview")
 
+    @app.get("/workbench/listing", response_class=HTMLResponse)
+    def listing_workbench(request: Request):
+        try:
+            require_session(request, c.auth, c.settings)
+        except HubError:
+            return RedirectResponse("/login", status_code=303)
+        return render_workspace("listing")
+
     @app.get("/workbench/product-reviews", response_class=HTMLResponse)
     def product_reviews_workbench(request: Request):
         try:
@@ -189,7 +197,9 @@ def create_app(container=None):
     from commerce_hub.entrypoints.api.routers.workspace import build_workspace_router
 
     from commerce_hub.entrypoints.api.routers.product_reviews import build_product_review_router
+    from commerce_hub.entrypoints.api.routers.listing import build_listing_router
 
+    app.include_router(build_listing_router(c))
     app.include_router(build_product_review_router(c))
     from commerce_hub.entrypoints.api.routers.performance_api import build_performance_router
     from commerce_hub.entrypoints.api.routers.finance import build_finance_router

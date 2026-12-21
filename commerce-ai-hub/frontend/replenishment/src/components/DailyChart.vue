@@ -2,7 +2,7 @@
 import {computed,ref,watch} from 'vue'
 import type {DailyRow} from '../types'
 import {compactNumber,numberText} from '../numberFormat'
-const props=defineProps<{rows:DailyRow[]}>()
+const props=defineProps<{rows:DailyRow[]; embedded?:boolean}>()
 const W=760,H=240,L=58,R=18,T=16,B=34
 const data=computed(()=>props.rows.filter(r=>Number.isFinite(Number(r.balance))))
 const selected=ref<number|null>(null)
@@ -21,16 +21,24 @@ const arrivalNote=computed(()=>data.value.some(row=>row.inflow===null)?'逐日�
     <header><div><h3>逐日余量</h3><p>未来 {{ data.length }} 天 · {{arrivalNote}}</p></div><div class="legend"><span><i class="blue"/>剩余可售</span><span><i class="red"/>预计缺口</span></div></header>
     <div v-if="data.length" class="plot">
       <svg :viewBox="'0 0 '+W+' '+H" role="img" :aria-label="'未来'+data.length+'天逐日库存余量，零线下方为预计缺口'">
+        <defs v-if="embedded">
+          <linearGradient id="daily-stock" x2="0" y2="1">
+            <stop stop-color="#3976f6"/><stop offset="1" stop-color="#92c8ff"/>
+          </linearGradient>
+          <linearGradient id="daily-shortage" x2="0" y2="1">
+            <stop stop-color="#ffb3a6"/><stop offset="1" stop-color="#f06070"/>
+          </linearGradient>
+        </defs>
         <g v-for="(tick,i) in ticks" :key="i"><line :x1="L" :x2="W-R" :y1="y(tick)" :y2="y(tick)" stroke="#e9eef5" stroke-dasharray="3 4"/><text :x="L-9" :y="y(tick)+4" text-anchor="end">{{compactNumber(tick,1)}}</text></g>
         <line :x1="L" :x2="W-R" :y1="y(0)" :y2="y(0)" stroke="#8a9fb7" stroke-width="1.3"/><text :x="L-9" :y="y(0)+4" text-anchor="end">0</text>
         <g v-for="(row,i) in data" :key="row.day" tabindex="0" :aria-label="'第'+row.day+'天，余量'+numberText(row.balance)+'，需求'+numberText(row.demand,4)" @mouseenter="selected=row.day" @focus="selected=row.day">
           <rect :x="L+i*step+1" :y="T" :width="step-2" :height="H-T-B" fill="transparent"/>
-          <rect class="balance-bar" :x="L+i*step+step*.17" :y="Math.min(y(Number(row.balance)),y(0))" :width="step*.66" :height="Math.max(Math.abs(y(0)-y(Number(row.balance))),1.5)" :fill="row.isShortage?'#e66c68':'#3786da'" :opacity="selected===row.day?1:.85" rx="2"><title>第{{row.day}}天：余量 {{numberText(row.balance)}}；需求 {{numberText(row.demand,4)}}；到货 {{numberText(row.inflow)}}</title></rect>
+          <rect class="balance-bar" :class="{shortage:row.isShortage}" :x="L+i*step+step*.17" :y="Math.min(y(Number(row.balance)),y(0))" :width="step*.66" :height="Math.max(Math.abs(y(0)-y(Number(row.balance))),1.5)" :fill="row.isShortage?'#e66c68':'#3786da'" :opacity="selected===row.day?1:.85" rx="2"><title>第{{row.day}}天：余量 {{numberText(row.balance)}}；需求 {{numberText(row.demand,4)}}；到货 {{numberText(row.inflow)}}</title></rect>
           <text v-if="i%interval===0||i===data.length-1" :x="L+i*step+step/2" :y="H-12" text-anchor="middle">{{row.day}}</text>
         </g>
         <text :x="W-R" :y="H-1" text-anchor="end" class="axis-title">第几天</text>
       </svg>
-      <div class="chart-detail"><span v-if="active">第 {{active.day}} 天：余量 <b>{{numberText(active.balance)}}</b> · 需求 {{numberText(active.demand,4)}} · 到货 {{numberText(active.inflow)}}</span><span>{{firstShortage?'第 '+firstShortage.day+' 天起有缺口':'预测期间未出现缺口'}}</span></div>
+      <div class="chart-detail"><span v-if="active">第 {{active.day}} 天：余量 <b>{{numberText(active.balance)}}</b> · 需求 {{numberText(active.demand,4)}} · 到货 {{numberText(active.inflow)}}</span><span :class="{shortage:firstShortage}">{{firstShortage?'第 '+firstShortage.day+' 天起有缺口':'预测期间未出现缺口'}}</span></div>
     </div>
     <p v-else class="empty">来源不足，暂不能生成逐日预测。</p>
     <p class="note">单位：件。零线以下表示预计短缺数量；累计预测需求按整件向上取整，再分配到每天；日均销量仍保留小数。</p>

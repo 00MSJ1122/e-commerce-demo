@@ -14,7 +14,7 @@ body[data-page="workbench"] .primary:hover{background:#166ed6;border-color:#166e
 .hub-sidebar{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;overflow:auto;background:linear-gradient(165deg,#227bc6 0%,#1b5f9e 46%,#153960 100%);color:#dceaff;z-index:30;scrollbar-width:thin;scrollbar-color:#ffffff35 transparent}
 .hub-brand{display:flex;align-items:center;gap:12px;min-height:83px;padding:13px 20px;color:white;flex-shrink:0}
 .hub-logo{display:grid;place-items:center;width:31px;height:36px;flex-shrink:0}.hub-logo .hub-icon{width:34px;height:34px;stroke-width:1.65}
-.hub-brand-copy strong{display:block;font-size:27px;letter-spacing:3px;line-height:1.3;font-weight:700}.hub-brand-copy small{display:block;margin-top:3px;font-size:13px;white-space:nowrap;letter-spacing:.5px;color:#d3e8ff}
+.hub-brand-copy strong{display:block;font-size:22px;letter-spacing:1px;white-space:nowrap;line-height:1.3;font-weight:700}.hub-brand-copy small{display:block;margin-top:3px;font-size:13px;white-space:nowrap;letter-spacing:.5px;color:#d3e8ff}
 .hub-nav{display:flex;flex-direction:column;flex:1;padding-bottom:12px}
 .hub-nav .hub-nav-item{display:flex;align-items:center;gap:11px;position:relative;padding:0 17px;height:43px;min-height:43px;border:0;border-radius:0;width:100%;text-align:left;font-size:13px;white-space:nowrap;background:none;color:#d9eaff;text-decoration:none}
 .hub-nav .hub-nav-item:hover{color:#fff;background:#ffffff10;border:0}.hub-nav .hub-nav-item.is-active{background:#439aeb66;color:#fff;box-shadow:inset 3px 0 #8ccaff}

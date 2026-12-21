@@ -32,17 +32,22 @@ def test_blue_desktop_overview_resumes_records_without_new_analyses(browser, web
     page.locator("#hub-record-reset").click()
     page.on("request", lambda request: posts.append(request.url) if request.method == "POST" else None)
     page.locator("#hub-record-rows button").click()
-    expect(page.locator("#replenishment-app h1:visible")).to_have_text("SKU-A", timeout=30000)
+    expect(page.locator("#replenishment-app h1:visible")).to_have_text("商品补货分析", timeout=30000)
+    expect(page.locator("#replenishment-app .product-code:visible")).to_have_text("商品货号：SKU-A", timeout=30000)
     expect(page).to_have_url(base + "/workbench/replenishment?view=sku&analysisId=" + aid)
-    expect(page.get_by_test_id("replenishment-mode")).to_have_text("回放模式 · 非真实AI验收")
+    expect(page.get_by_test_id("replenishment-mode")).to_have_text("演示分析")
     assert not posts, posts
     page.reload()
-    expect(page.locator("#replenishment-app h1:visible")).to_have_text("SKU-A", timeout=30000)
+    expect(page.locator("#replenishment-app h1:visible")).to_have_text("商品补货分析", timeout=30000)
+    expect(page.locator("#replenishment-app .product-code:visible")).to_have_text("商品货号：SKU-A", timeout=30000)
     assert not posts, posts
     page.get_by_role("link", name="工作台概览", exact=True).click()
     page.locator('[data-metric="pending"]').click()
     expect(page.locator("#hub-record-rows")).to_contain_text("没有匹配记录")
     page.locator("#hub-record-reset").click()
+    # Reloading a saved analysis can already have opened the assistant.
+    if page.locator("#assistant-panel").is_visible():
+        page.locator("#assistant-close").click()
     page.locator("#assistant-launcher").click()
     expect(page.locator("#assistant-question")).to_have_value("")  # A full reload starts a fresh draft.
     page.locator("#assistant-question").fill("收起后再打开保留")

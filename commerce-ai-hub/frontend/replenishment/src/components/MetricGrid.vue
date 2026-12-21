@@ -8,7 +8,7 @@ const valueText = (metric:Metric) => isRatio(metric) && metric.value !== null ? 
 </script>
 <template>
   <section class="grid" aria-label="补货测算指标">
-    <article v-for="metric in metrics" :key="metric.code" class="metric card">
+    <article v-for="metric in metrics" :key="metric.code" class="metric card" :data-code="metric.code">
       <header><span>{{ metric.code==='replenishment.coverageDays'?'目标覆盖周期':metric.label }}</span><span class="unit">{{ isRatio(metric)?'':label(metric.unit) }}</span></header>
       <strong :title="numberText(metric.value,6)">{{ valueText(metric) }}</strong>
     </article>

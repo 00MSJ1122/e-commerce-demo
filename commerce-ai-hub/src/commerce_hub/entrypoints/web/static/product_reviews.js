@@ -161,7 +161,6 @@
     if(value.sampled)notes.push('当前分析 '+value.reviewCount+'/'+value.availableReviewCount+' 条评论，按店铺与 SKU 分层选取最新评论；其余评论尚未进入本报告。');
     if(value.coverage!=='COMPLETE')notes.push('来源采集未完整覆盖，统计仅适用于已采集样本。');
     if(value.datasetKind==='SYNTHETIC_TEACHING')notes.push('来源为教学 ERP 演示数据。');
-    if(!verified)notes.push('大模型分析未完整完成，改进清单含参考建议，请人工复核。');
     if(!value.product.spu)notes.push('这是此前按单店商品生成的历史报告；请重新采集生成跨店 SPU 分析。');
     if(value.unclassifiedCount)notes.push(value.unclassifiedCount+' 条评论尚未归类。');
     for(const code of value.warnings||[])if(warningLabels[code])notes.push(warningLabels[code]);

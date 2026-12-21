@@ -3,8 +3,8 @@
   const $ = selector => document.querySelector(selector);
   const panels = [...document.querySelectorAll('[data-agent-panel]')];
   if (!panels.length) return;
-  const labels = {finance:'利润贡献', advertising:'广告经营',overview:'工作台概览', inventory:'补货工作台', support:'内部助手', data:'数据补录中心', analysis:'补货分析与审批', supply:'供应运营分析', service:'履约与售后分析', forms:'仓储物流业务', knowledge:'业务知识库', reviews:'商品评论分析'};
-  const remembered = {finance:'/workbench/finance', advertising:'/workbench/advertising',overview:'/workbench?view=overview', inventory:'/workbench/replenishment', support:'/workbench', data:'/workbench/replenishment?view=data', analysis:'/workbench/replenishment?view=sku', supply:'/workbench/operations?agent=supply', service:'/workbench/operations?agent=service', forms:'/workbench/business-forms', knowledge:'/workbench/knowledge', reviews:'/workbench/product-reviews'};
+  const labels = {finance:'利润贡献', advertising:'广告经营',overview:'工作台概览', inventory:'补货工作台', support:'内部助手', data:'数据补录中心', analysis:'补货分析与审批', supply:'供应运营分析', service:'履约与售后分析', forms:'仓储物流业务', knowledge:'业务知识库', reviews:'商品评论分析', listing:'Listing 生成'};
+  const remembered = {finance:'/workbench/finance', advertising:'/workbench/advertising',overview:'/workbench?view=overview', inventory:'/workbench/replenishment', support:'/workbench', data:'/workbench/replenishment?view=data', analysis:'/workbench/replenishment?view=sku', supply:'/workbench/operations?agent=supply', service:'/workbench/operations?agent=service', forms:'/workbench/business-forms', knowledge:'/workbench/knowledge', reviews:'/workbench/product-reviews', listing:'/workbench/listing'};
   let lastReplenishment = remembered.inventory;
   let tabs = ['overview', 'inventory', 'data'];
   let overview = null, overviewBusy = false, overviewGeneration = 0, pendingIntent = null, pendingAnalysis = null;
@@ -14,13 +14,14 @@
   const states = {PENDING:'等待执行',RUNNING:'分析中',SUCCEEDED:'成功完成',DEGRADED:'待人工复核',BLOCKED:'请先补齐资料',FAILED:'分析失败',CANCELLED:'已取消',PENDING_APPROVAL:'待审批',APPROVED:'已审批',EXECUTING:'提交中',EXECUTED:'已提交 ERP'};
   const el = (tag, className, value) => {const node = document.createElement(tag); if(className) node.className = className; if(value != null) node.textContent = value; return node;};
   const formatTime = value => {const d = new Date(value); return Number.isNaN(d.getTime()) ? '—' : new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);};
-  const sameWorkspace = url => url.origin === location.origin && ['/workbench','/workbench/replenishment','/workbench/operations','/workbench/business-forms','/workbench/knowledge','/workbench/product-reviews','/workbench/finance','/workbench/advertising'].includes(url.pathname);
+  const sameWorkspace = url => url.origin === location.origin && ['/workbench','/workbench/replenishment','/workbench/operations','/workbench/business-forms','/workbench/knowledge','/workbench/product-reviews','/workbench/listing','/workbench/finance','/workbench/advertising'].includes(url.pathname);
   function routeKey(url = new URL(location.href)) {
     if(url.pathname === '/workbench/finance') return 'finance';
     if(url.pathname === '/workbench/advertising') return 'advertising';
     if(url.pathname === '/workbench/operations') return url.searchParams.get('agent') === 'supply' ? 'supply' : 'service';
     if(url.pathname === '/workbench/business-forms') return 'forms';
     if(url.pathname === '/workbench/knowledge') return 'knowledge';
+    if(url.pathname === '/workbench/listing') return 'listing';
     if(url.pathname === '/workbench/product-reviews') return 'reviews';
     if(url.pathname === '/workbench') return url.searchParams.has('analysisId')||url.searchParams.has('assistant') ? 'support' : 'overview';
     return url.searchParams.get('view') === 'data' ? 'data' : url.searchParams.get('view') === 'sku' || url.searchParams.has('sku') || url.searchParams.has('analysisId') || url.searchParams.has('proposalId') ? 'analysis' : 'inventory';
@@ -37,13 +38,13 @@
     }));
   }
   function activate() {
-    const key = routeKey(), agent = ['overview','support'].includes(key) ? 'overview' : ['supply','service'].includes(key) ? 'operations' : ['forms','knowledge','reviews','finance','advertising'].includes(key) ? key : 'replenishment';
+    const key = routeKey(), agent = ['overview','support'].includes(key) ? 'overview' : ['supply','service'].includes(key) ? 'operations' : ['forms','knowledge','reviews','listing','finance','advertising'].includes(key) ? key : 'replenishment';
     document.body.dataset.agent = agent;
     for(const panel of panels) panel.hidden = panel.dataset.agentPanel !== agent;
     if(key!=='support'&&!tabs.includes(key)) tabs.push(key);
-    for(const link of document.querySelectorAll('[data-nav]')) {const selected = link.dataset.nav === (['data','supply','service','forms','knowledge','reviews','finance','advertising'].includes(key) ? key : agent); link.classList.toggle('is-active',selected); if(selected) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');}
+    for(const link of document.querySelectorAll('[data-nav]')) {const selected = link.dataset.nav === (['data','supply','service','forms','knowledge','reviews','listing','finance','advertising'].includes(key) ? key : agent); link.classList.toggle('is-active',selected); if(selected) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');}
     for(const link of document.querySelectorAll('[data-subnav]')) link.classList.toggle('is-active',link.dataset.subnav === key);
-    $('#hub-active-label').textContent = labels[key]; document.title = labels[key] + ' · 远帆业务工作空间'; renderTabs();
+    $('#hub-active-label').textContent = labels[key]; document.title = labels[key] + ' · 跨境电商业务工作空间'; renderTabs();
     document.body.classList.toggle('hub-performance', ['finance','advertising'].includes(key));
     window.dispatchEvent(new CustomEvent('hub-route-change',{detail:{agent,view:key}})); if(key === 'overview'||key==='support') loadOverview(); if(key==='support'&&(new URL(location.href).searchParams.has('analysisId')||new URL(location.href).searchParams.has('assistant'))) window.hubAssistant?.open();
   }
