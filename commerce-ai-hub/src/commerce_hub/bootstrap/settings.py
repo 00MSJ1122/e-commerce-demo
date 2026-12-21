@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     knowledge_ca_file: str = ""
     assistant_classifier_enabled: bool = True
     knowledge_retrieval_mode: Literal['LEXICAL', 'HYBRID'] = 'LEXICAL'
+    knowledge_company_engine: Literal["legacy", "shadow", "llama"] = "legacy"
+    knowledge_llama_ingestion: bool = False
+    knowledge_llama_policy: bool = False
+    knowledge_llama_replenishment: bool = False
     knowledge_embedding_url: str = 'http://127.0.0.1:11434'
     knowledge_embedding_model: str = 'bge-m3:latest'
     knowledge_embedding_dimension: Literal[1024] = 1024

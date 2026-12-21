@@ -142,6 +142,10 @@ class SnapshotService:
         return self.persist_manifest(manifest, req, wire, s)
 
     def persist_manifest(self, manifest, req, wire, s):
+        if req["scenario"] == "REPLENISHMENT" and self.settings.knowledge_llama_replenishment:
+            from commerce_hub.modules.intelligence.retrieval.llama.replenishment import freeze_sop
+
+            manifest["replenishmentSop"] = freeze_sop(self.db, self.store, wire, s)
         policy_release = manifest["policyRelease"]
         h = digest(manifest)
         old = s.scalar(

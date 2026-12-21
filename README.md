@@ -2,7 +2,7 @@
 
 跨境电商 AI 业务平台，面向采购、仓储、客服和经营分析团队。项目把业务数据、计算规则和审批记录放在同一条流程里，让使用者能追溯每个数字的来源，也能看清一条建议在什么条件下可以执行。
 
-[快速启动](#快速启动) · [系统架构](docs/architecture.md) · [业务流程与接口](docs/contracts-and-workflows.md) · [开发与测试](docs/development.md)
+[快速启动](#快速启动) · [系统架构](docs/architecture.md) · [业务流程与接口](docs/contracts-and-workflows.md) · [开发与测试](docs/development.md) · [LlamaIndex 知识检索](commerce-ai-hub/docs/llamaindex-rag.md)
 
 ## 从一笔补货建议开始
 

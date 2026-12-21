@@ -12,6 +12,7 @@ from commerce_hub.modules.domain.metrics.replenishment import first_shortage_day
 from types import SimpleNamespace
 from commerce_hub.foundation.clock import canonical, digest
 from commerce_hub.contracts.common import SnapshotMode
+from commerce_hub.contracts.analysis import TaskLease
 from commerce_hub.modules.domain.replenishment_ports import SnapshotRef
 from commerce_hub.modules.domain.replenishment_snapshot import _to_snapshot
 from commerce_hub.modules.domain.scenarios.replenishment.calculator import ReplenishmentRules
@@ -78,13 +79,8 @@ class ReplenishmentHandler:
             "contentHash": factref["contentHash"],
             "locator": "sku",
         }
-        eid = services.evidence_sink.register(
-            __import__("commerce_hub.contracts.analysis", fromlist=["TaskLease"]).TaskLease(
-                b, "A03", "DOMAIN"
-            ),
-            source_ref,
-            canonical(fact).encode(),
-        )
+        lease = TaskLease(b, "A03", "DOMAIN")
+        eid = services.evidence_sink.register(lease, source_ref, canonical(fact).encode())
         metrics = []
         selected = [
             ("RP_AVAILABLE", snap.available, "piece"),
@@ -140,6 +136,14 @@ class ReplenishmentHandler:
                     "recoverableInSnapshot": False,
                 }
             )
+        evidence_ids = [eid]
+        if "replenishmentSop" in ctx.manifest and status == "READY":
+            sop = ctx.manifest["replenishmentSop"]
+            if sop:
+                body = services.knowledge_reader.read_sop(ctx.manifest, sop)
+                evidence_ids.append(services.evidence_sink.register(lease, sop, body))
+            else:
+                rv["limitations"].append("缺少可引用的现行补货制度，计算结果不代表审批结论。")
         value = {
             "kind": "DOMAIN_RESULT",
             "scenario": "REPLENISHMENT",
@@ -150,7 +154,7 @@ class ReplenishmentHandler:
             "explanation": None,
             "semanticStatus": "NOT_RUN",
             "requiredGaps": gaps,
-            "evidenceIds": [eid],
+            "evidenceIds": evidence_ids,
             "replenishmentAssessment": rv,
         }
 

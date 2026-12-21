@@ -113,7 +113,11 @@ class KnowledgeIndexer:
             for start in range(0, len(chunks), 16):
                 self._renew(generation_id, build_token)
                 batch = chunks[start:start+16]
-                dense = await self.embedding.embed([c['index_text'] for c in batch])
+                if self.settings.knowledge_llama_ingestion:
+                    from ..llama.pipeline import embed_batch
+                    dense = await embed_batch(self.embedding, batch)
+                else:
+                    dense = await self.embedding.embed([c['index_text'] for c in batch])
                 rows = []
                 for chunk, vector in zip(batch, dense, strict=True):
                     row = {k:v for k,v in chunk.items() if k != 'index_text'}

@@ -31,16 +31,20 @@ class HybridDocumentReader:
         candidates = await asyncio.to_thread(self.reader.visible_chunks, scope, types)
         by_id = {hit['chunkId']:hit for hit in candidates}
         documents = {key:hit['indexText'] for key,hit in by_id.items()}
-        keyword = bm25(query, documents)
+        engine = self.settings.knowledge_company_engine
+        skip = requires_unavailable_fact(query)
+        keyword = bm25(query, documents) if engine != 'llama' or skip else []
         diagnostics = {'mode':'HYBRID', 'keywordHitCount':len(keyword), 'vectorHitCount':0,
                        'fusion':'RRF(k=60)', 'embeddingModel':self.settings.knowledge_embedding_model,
                        'embeddingDimension':1024, 'embeddingCalls':0, 'generation':None, 'degradedReason':None}
-        if requires_unavailable_fact(query):
+        if skip:
             diagnostics.update(mode='BM25_ONLY', fusion=None, degradedReason='QUESTION_REQUIRES_OTHER_SOURCE')
             return KnowledgeSearchResult([], diagnostics)
         if not candidates:
             diagnostics.update(mode='BM25_ONLY', fusion=None, degradedReason='KNOWLEDGE_INDEX_REQUIRED')
             return KnowledgeSearchResult([], diagnostics)
+        if engine != 'legacy':
+            diagnostics['engine'] = engine
         try:
             async with asyncio.timeout(25):
                 active = await asyncio.to_thread(self.reader.active_generation, scope)
@@ -72,16 +76,35 @@ class HybridDocumentReader:
                         raise HubError('KNOWLEDGE_INDEX_MISMATCH', 409)
                 vector = [hit for hit in vector if hit.score >= self.settings.knowledge_dense_min_score]
                 diagnostics['vectorHitCount'] = len(vector)
+        except (TimeoutError, HubError) as exc:
+            reason = exc.code if isinstance(exc, HubError) else 'KNOWLEDGE_QUERY_TIMEOUT'
+            if reason not in DEGRADABLE:
+                raise
+            vector = None
+            diagnostics.update(mode='BM25_ONLY', fusion=None, vectorHitCount=0, degradedReason=reason)
+
+        if engine != 'llama':
+            if vector is None:
+                ranked = self._degraded(query, keyword, documents)
+            else:
                 eligible = {hit.chunk_id for hit in vector}
                 ranked = rrf([h for h in keyword if h.chunk_id in eligible], vector)
-        except TimeoutError:
-            diagnostics['degradedReason'] = 'KNOWLEDGE_QUERY_TIMEOUT'
-            ranked = self._degraded(query, keyword, documents, diagnostics)
-        except HubError as exc:
-            if exc.code not in DEGRADABLE:
+        if engine == 'shadow':
+            # A diagnostic comparison must never replace a legacy answer or its authorization checks.
+            try:
+                async with asyncio.timeout(3):
+                    candidate, count = await asyncio.to_thread(self._llama_rank, by_id, vector, query)
+                diagnostics['shadowMatch'] = (
+                    [(h.chunk_id, h.score) for h in ranked] == [(h.chunk_id, h.score) for h in candidate]
+                    and count == len(keyword)
+                )
+            except HubError:
                 raise
-            diagnostics['degradedReason'] = exc.code
-            ranked = self._degraded(query, keyword, documents, diagnostics)
+            except Exception as exc:
+                diagnostics.update(shadowMatch=False, shadowError=type(exc).__name__)
+        elif engine == 'llama':
+            ranked, count = await asyncio.to_thread(self._llama_rank, by_id, vector, query)
+            diagnostics['keywordHitCount'] = count
         # Re-check current authorization and content after slow remote work.
         refreshed_rows = await asyncio.to_thread(self.reader.visible_chunks, scope, types)
         refreshed = {hit['chunkId']:hit for hit in refreshed_rows}
@@ -101,8 +124,13 @@ class HybridDocumentReader:
             hits.append({k:v for k,v in current.items() if k not in {'indexText', 'indexed'}})
         return KnowledgeSearchResult(hits, diagnostics)
 
-    def _degraded(self, query, keyword, documents, diagnostics):
-        diagnostics.update(mode='BM25_ONLY', fusion=None, vectorHitCount=0)
+    def _llama_rank(self, by_id, vector, query):
+        from ..llama.company_retriever import ScopedCompanyRetriever
+
+        retriever = ScopedCompanyRetriever(by_id, vector, self.settings.knowledge_bm25_min_terms)
+        return retriever.rank(query), retriever.keyword_count
+
+    def _degraded(self, query, keyword, documents):
         query_terms = {t for t in tokenize(query) if len(t) >= 2}
         return [h for h in keyword if len(query_terms & set(tokenize(documents[h.chunk_id])))
                 >= self.settings.knowledge_bm25_min_terms][:5]

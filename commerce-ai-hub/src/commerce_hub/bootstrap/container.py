@@ -37,7 +37,7 @@ class Container:
         self.auth = AuthService(self.db)
         self.external_knowledge = DataLabKnowledge(self.settings)
         self.snapshots = SnapshotService(self.db, self.store, self.settings)
-        self.reader = LexicalKnowledgeReader(self.db, self.store)
+        self.reader = LexicalKnowledgeReader(self.db, self.store, llama_policy=self.settings.knowledge_llama_policy)
         self.evidence = EvidenceSink(self.db, self.store, self.settings, self.snapshots, self.reader)
         self.steps = PersistentStepRunner(self.db, self.store, self.settings)
         self.assembler = ContextAssembler(self.settings, self.store)

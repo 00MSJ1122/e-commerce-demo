@@ -20,6 +20,13 @@ def capabilities(c):
         "milvus": "COMPANY_KNOWLEDGE_CONFIGURED" if c.settings.knowledge_retrieval_mode == 'HYBRID' else "NOT_ENABLED",
         "companyKnowledge": {
             "retrievalMode": c.settings.knowledge_retrieval_mode,
+            "llamaIndex": {
+                "companyEngine": (c.settings.knowledge_company_engine
+                                  if c.settings.knowledge_retrieval_mode == "HYBRID" else "inactive"),
+                "ingestion": c.settings.knowledge_llama_ingestion,
+                "policy": c.settings.knowledge_llama_policy,
+                "replenishment": c.settings.knowledge_llama_replenishment,
+            },
             "embeddingModel": c.settings.knowledge_embedding_model,
             "embeddingDimension": c.settings.knowledge_embedding_dimension,
             "indexStatus": "CHECK_DOCUMENTS_STATUS_CLI",

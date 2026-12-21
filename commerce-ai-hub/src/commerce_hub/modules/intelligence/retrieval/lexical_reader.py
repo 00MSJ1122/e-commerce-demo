@@ -27,7 +27,8 @@ def rank_chunks(question, chunks):
 
 
 class LexicalKnowledgeReader:
-    def __init__(self, db, store):
+    def __init__(self, db, store, *, llama_policy=False):
+        self.llama_policy = llama_policy
         self.db, self.store = db, store
 
     def list_policy_metadata(self, manifest):
@@ -98,9 +99,27 @@ class LexicalKnowledgeReader:
             CurrentAccess(self.db).check(manifest["scope"], s)
             for ref in sorted(selected, key=lambda r: r["id"]):
                 chunks.extend(self.read_selected(manifest, ref, s))
-        return rank_chunks(manifest["request"]["parameters"]["question"], chunks)
+        question = manifest["request"]["parameters"]["question"]
+        if self.llama_policy:
+            from .llama.policy_retriever import SelectedPolicyRetriever
+
+            limit = manifest["policyRelease"]["necessaryFragments"]
+            if manifest["request"]["parameters"].get("purpose") == "ORDER_ASSESSMENT":
+                limit = min(limit, 7)  # The eighth evidence slot belongs to the order.
+            return SelectedPolicyRetriever(selected, chunks, limit).snippets(question)
+        return rank_chunks(question, chunks)
+
+    def read_sop(self, manifest, source):
+        from .llama.replenishment import resolve_sop
+
+        with self.db.uow() as session:
+            return resolve_sop(self.db, self.store, manifest, source, session)
 
     def resolve_source(self, manifest, source, s):
+        if source["sourceSystem"] == "COMPANY_SOP":
+            from .llama.replenishment import resolve_sop
+
+            return resolve_sop(self.db, self.store, manifest, source, s)
         if source["kind"] != "KNOWLEDGE" or source["sourceSystem"] != "LOCAL_APPROVED":
             raise HubError("SOURCE_KIND_DENIED", 403)
         refs = [
