@@ -2,7 +2,7 @@
 
 跨境电商 AI 业务平台，面向采购、仓储、客服和经营分析团队。项目把业务数据、计算规则和审批记录放在同一条流程里，让使用者能追溯每个数字的来源，也能看清一条建议在什么条件下可以执行。
 
-[快速启动](#快速启动) · [系统架构](docs/architecture.md) · [业务流程与接口](docs/contracts-and-workflows.md) · [开发与测试](docs/development.md) · [LlamaIndex 知识检索](commerce-ai-hub/docs/llamaindex-rag.md)
+[快速启动](#快速启动) · [系统架构](docs/architecture.md) · [业务流程与接口](docs/contracts-and-workflows.md) · [开发与测试](docs/development.md) · [知识检索与 Redis 缓存](#知识检索与-redis-缓存) · [RAG 技术文档](commerce-ai-hub/docs/llamaindex-rag.md)
 
 ## 从一笔补货建议开始
 
@@ -37,6 +37,20 @@
 | 广告经营 | ADS_OPERATIONS | 花费和转化表现如何？哪些指标值得进一步排查？ |
 
 财务与广告固定报表由程序计算，AI 诊断默认关闭。经营贡献按已纳入的收入和费用计算，不能直接用作净利润。
+
+## 知识检索与 Redis 缓存
+
+**SKU-A 建议采购 20 件，提交前由谁复核？**  [业务规范 B04-2](commerce-ai-hub/docs/company-knowledge/跨境电商业务政策与操作规范.md#04-采购供应商与补货决策)要求采购和业务负责人复核，再按审批链执行。20 件来自库存和整箱规则，复核要求来自制度原文。启用补货条款引用后，A03 会在创建分析快照时记录适用条款，方便复核人员回查当时的版本。
+
+| 业务入口 | LlamaIndex 如何参与检索 | 证据范围 |
+| --- | --- | --- |
+| 员工助手 | 例如询问“新员工第一天做什么”，从可见章节中融合 BM25 与向量检索结果 | 当前有权查看的有效资料，回答可追溯到章节和版本 |
+| A09 客服 | 在已按市场、日期等条件选定的政策中查找退货条款 | 逐份检查政策覆盖，订单状态由只读工具查询 |
+| A03 补货 | 定位正式业务规范中的 B04-2 条款 | 仅引用全员可见的有效条款，采购数量仍由规则计算 |
+
+**默认演示使用词法检索，Redis 和 LlamaIndex 各项开关默认关闭。** 启用员工混合检索后，Redis 可缓存查询向量和排序结果。即使命中缓存，系统仍会复核权限和原文。Redis 不保存问题原文、模型回答或审批决定。
+
+[查看离线建库与在线检索流程图](commerce-ai-hub/docs/llamaindex-rag.md#2-离线构建) · [启用混合检索](commerce-ai-hub/README.md#构建公司知识索引) · [部署与验证 Redis](commerce-ai-hub/README.md#启用-redis-检索缓存)
 
 ## 系统如何处理一条建议
 
@@ -117,6 +131,7 @@ uv run uvicorn commerce_hub.entrypoints.api.app:create_app --factory --host 127.
 | 目录 | 主要内容 |
 | --- | --- |
 | [commerce-ai-hub](commerce-ai-hub) | FastAPI 服务、LangGraph 任务编排、MySQL 检查点与执行记录 |
+| [知识检索](commerce-ai-hub/src/commerce_hub/modules/intelligence/retrieval) | LlamaIndex、BM25、Ollama BGE-M3、Milvus 和可选的 [Redis 缓存](commerce-ai-hub/deploy/rag-redis) |
 | [前端工作台](commerce-ai-hub/frontend/replenishment) | Vue 3、TypeScript、Pinia 和 Vite |
 | [agent-erp](agent-erp) | 商品、店仓、库存与单据管理，以及 [ERP 接口合同](agent-erp/contracts) |
 | [测试用例](commerce-ai-hub/tests) | 领域规则、接口集成和端到端流程 |
